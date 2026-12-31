@@ -1,15 +1,14 @@
 import { GetStaticPaths, GetStaticProps, NextPage } from 'next';
 import { ParsedUrlQuery } from 'querystring';
 import {
-  CURRENT_GENERATION,
   PlatformKey,
   platformKeys,
   platformMap,
   platforms,
-  RECRUIT_SCHEDULE_REVALIDATE_SECONDS,
+  STATIC_PAGE_REVALIDATE_SECONDS,
 } from '@/constants';
 import parser from '@/utils/editorjs-html';
-import { keepLastPageOnError } from '@/utils/revalidate';
+import { fetchRecruitScheduleArrayForStaticProps } from '@/utils/staticProps';
 import { unescape, flow } from 'lodash-es';
 import {
   RecruitHeader,
@@ -91,43 +90,24 @@ export const getStaticProps: GetStaticProps<PlatformProps, Params> = async (cont
 
   const removeWrongAmpString = (value: string) => value.replace(/&amp;/g, '&');
 
-  // fetch는 네트워크 수준 실패(연결 거부, DNS, TLS)에서 reject된다. 이때 잡지 않으면
-  // 빌드가 그대로 죽는다. 실제로 그렇게 배포가 실패한 적이 있다.
-  const recruitScheduleResponse = await fetch(
-    `${process.env.BASE_URL}/api/applications/schedule/${CURRENT_GENERATION}`,
-  ).catch(keepLastPageOnError);
+  const recruitScheduleArray = await fetchRecruitScheduleArrayForStaticProps();
 
-  // 4xx는 해당 기수 일정이 아직 없는 상태이고, 5xx는 일시적인 장애이므로 네트워크 실패와 같게 다룬다.
-  if (recruitScheduleResponse && recruitScheduleResponse.status >= 500) {
-    keepLastPageOnError(new Error(`모집 일정 조회 실패: ${recruitScheduleResponse.status}`));
-  }
-
-  // revalidate가 없으면 빌드 시점에 일정 조회가 실패했을 때 그 빈 값이 재배포 전까지 고정된다.
-  if (!recruitScheduleResponse || !recruitScheduleResponse.ok) {
+  if (!recruitScheduleArray) {
     return {
       props: { platformName, recruitScheduleArray: [], html: '' },
-      revalidate: RECRUIT_SCHEDULE_REVALIDATE_SECONDS,
+      revalidate: STATIC_PAGE_REVALIDATE_SECONDS,
     };
   }
 
-  // 에러 응답은 body가 { data: null }이므로 빈 배열로 떨어뜨린다.
-  const recruitScheduleBody = await recruitScheduleResponse.json().catch(() => null);
-  const recruitScheduleArray: RecruitScheduleArray = recruitScheduleBody?.data ?? [];
+  const { data } = await adminApiService.getRecruitDataFromStorage({
+    accessToken: process.env.ADMIN_TOKEN,
+    key: platformName,
+  });
 
-  // adminApiService는 BaseApiService.handleError에서 항상 rethrow한다. 잡지 않으면
-  // 공고 저장소가 네트워크 수준으로 실패할 때 6개 플랫폼 페이지의 빌드가 전부 죽는다.
-  const recruitStorageResponse = await adminApiService
-    .getRecruitDataFromStorage({
-      accessToken: process.env.ADMIN_TOKEN,
-      key: platformName,
-    })
-    .catch(keepLastPageOnError);
-
-  const editorData = recruitStorageResponse?.data?.valueMap?.editorData;
-
-  const html = editorData
-    ? parser.parse(editorData).map(flow(removeWrongAmpString, unescape)).join('')
-    : '';
+  const html = parser
+    .parse(data.valueMap.editorData)
+    .map(flow(removeWrongAmpString, unescape))
+    .join('');
 
   return {
     props: {
@@ -135,7 +115,7 @@ export const getStaticProps: GetStaticProps<PlatformProps, Params> = async (cont
       recruitScheduleArray,
       html,
     },
-    revalidate: RECRUIT_SCHEDULE_REVALIDATE_SECONDS,
+    revalidate: STATIC_PAGE_REVALIDATE_SECONDS,
   };
 };
 

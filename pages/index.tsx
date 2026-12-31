@@ -7,17 +7,18 @@ import {
   RecruitingPeriod,
   RecruitingRemainder,
 } from '@/components';
-import { CURRENT_GENERATION, RECRUIT_SCHEDULE_REVALIDATE_SECONDS } from '@/constants';
+import { STATIC_PAGE_REVALIDATE_SECONDS } from '@/constants';
 
 import { useAOS } from '@/hooks';
 import { RecruitScheduleArray } from '@/types/dto';
 import {
   generateRecruitSchedule,
   getRecruitingProgressStatusFromRecruitingPeriod,
-  isRecruitScheduleComplete,
+  hasRecruitScheduleDates,
+  RECRUITING_PERIOD_EVENTS,
 } from '@/utils/date';
 import type { RecruitingProgressStatus } from '@/utils/date';
-import { keepLastPageOnError } from '@/utils/revalidate';
+import { fetchRecruitScheduleArrayForStaticProps } from '@/utils/staticProps';
 import { GetStaticProps } from 'next';
 import { useEffect, useState } from 'react';
 
@@ -29,7 +30,8 @@ const Home = ({ recruitScheduleArray }: HomeProps) => {
   useAOS();
 
   const recruitSchedule = generateRecruitSchedule(recruitScheduleArray);
-  const hasRecruitSchedule = isRecruitScheduleComplete(recruitSchedule);
+  const hasRecruitingPeriod = hasRecruitScheduleDates(recruitSchedule, RECRUITING_PERIOD_EVENTS);
+  const hasAllRecruitScheduleDates = hasRecruitScheduleDates(recruitSchedule);
 
   const [recruitingProgressStatus, setRecruitingProgressStatus] = useState<
     RecruitingProgressStatus | 'NOT_INITIALIZED'
@@ -52,13 +54,13 @@ const Home = ({ recruitScheduleArray }: HomeProps) => {
       {recruitingProgressStatus !== 'PREVIOUS' && (
         <HomeLayout visibility={recruitingProgressStatus !== 'NOT_INITIALIZED'}>
           <WelcomeHero />
-          {hasRecruitSchedule && (
+          {hasRecruitingPeriod && (
             <>
               <RecruitingOpenHero recruitSchedule={recruitSchedule} />
               <RecruitingPeriod recruitSchedule={recruitSchedule} />
-              <RecruitingProcess recruitSchedule={recruitSchedule} />
             </>
           )}
+          {hasAllRecruitScheduleDates && <RecruitingProcess recruitSchedule={recruitSchedule} />}
           <RecruitingDetailNavigation />
 
           {/* {isOpenNotRecruitMentModal && (
@@ -73,28 +75,10 @@ const Home = ({ recruitScheduleArray }: HomeProps) => {
 export default Home;
 
 export const getStaticProps: GetStaticProps<HomeProps> = async () => {
-  // fetch는 네트워크 수준 실패(연결 거부, DNS, TLS)에서 reject된다. 이때 잡지 않으면
-  // 빌드가 그대로 죽는다. 실제로 그렇게 배포가 실패한 적이 있다.
-  const recruitScheduleResponse = await fetch(
-    `${process.env.BASE_URL}/api/applications/schedule/${CURRENT_GENERATION}`,
-  ).catch(keepLastPageOnError);
-
-  // 4xx는 해당 기수 일정이 아직 없는 상태이고, 5xx는 일시적인 장애이므로 네트워크 실패와 같게 다룬다.
-  if (recruitScheduleResponse && recruitScheduleResponse.status >= 500) {
-    keepLastPageOnError(new Error(`모집 일정 조회 실패: ${recruitScheduleResponse.status}`));
-  }
-
-  // revalidate가 없으면 빌드 시점에 일정 조회가 실패했을 때 그 빈 값이 재배포 전까지 고정된다.
-  if (!recruitScheduleResponse || !recruitScheduleResponse.ok) {
-    return { props: { recruitScheduleArray: [] }, revalidate: RECRUIT_SCHEDULE_REVALIDATE_SECONDS };
-  }
-
-  // 에러 응답은 body가 { data: null }이므로 빈 배열로 떨어뜨린다.
-  const recruitScheduleBody = await recruitScheduleResponse.json().catch(() => null);
-  const recruitScheduleArray: RecruitScheduleArray = recruitScheduleBody?.data ?? [];
+  const recruitScheduleArray = await fetchRecruitScheduleArrayForStaticProps();
 
   return {
-    props: { recruitScheduleArray },
-    revalidate: RECRUIT_SCHEDULE_REVALIDATE_SECONDS,
+    props: { recruitScheduleArray: recruitScheduleArray ?? [] },
+    revalidate: STATIC_PAGE_REVALIDATE_SECONDS,
   };
 };

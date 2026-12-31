@@ -1,6 +1,6 @@
 import dayjs from 'dayjs';
 import { RecruitSchedule } from '@/types/dto';
-import { isRecruitScheduleComplete } from '@/utils/date';
+import { hasRecruitScheduleDates, RECRUITING_PERIOD_EVENTS } from '@/utils/date';
 import * as Styled from './RecruitDate.styled';
 
 interface RecruitDateProps {
@@ -8,7 +8,7 @@ interface RecruitDateProps {
 }
 
 const RecruitDate = ({ recruitSchedule }: RecruitDateProps) => {
-  if (!isRecruitScheduleComplete(recruitSchedule)) return null;
+  if (!hasRecruitScheduleDates(recruitSchedule, RECRUITING_PERIOD_EVENTS)) return null;
 
   const { RECRUITMENT_STARTED, RECRUITMENT_ENDED } = recruitSchedule;
 

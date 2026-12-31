@@ -16,12 +16,11 @@ import {
   PlatformKey,
   platformKeys,
   platformMap,
-  RECRUIT_SCHEDULE_REVALIDATE_SECONDS,
+  STATIC_PAGE_REVALIDATE_SECONDS,
   VIEWPORT_SIZE,
 } from '@/constants';
 import transformer from '@/utils/faq/transformer';
 import type { FaqQuestion } from '@/utils/faq/transformer';
-import { keepLastPageOnError } from '@/utils/revalidate';
 
 const faqPlatformMap = {
   ...platformMap,
@@ -81,23 +80,17 @@ export const getStaticPaths: GetStaticPaths<Params> = async () => {
 export const getStaticProps: GetStaticProps<PlatformProps, Params> = async (context) => {
   const { platformName } = context.params!;
 
-  // adminApiService는 BaseApiService.handleError에서 항상 rethrow한다. 잡지 않으면
-  // FAQ 저장소가 네트워크 수준으로 실패할 때 7개 페이지의 빌드가 전부 죽는다.
-  const faqStorageResponse = await adminApiService
-    .getFaqDataFromStorage({
-      accessToken: process.env.ADMIN_TOKEN,
-      key: platformName,
-    })
-    .catch(keepLastPageOnError);
-
-  const blocks = faqStorageResponse?.data?.valueMap?.editorData?.blocks;
+  const { data } = await adminApiService.getFaqDataFromStorage({
+    accessToken: process.env.ADMIN_TOKEN,
+    key: platformName,
+  });
 
   return {
     props: {
       platformName,
-      questions: blocks ? transformer({ blocks }) : [],
+      questions: transformer({ blocks: data.valueMap.editorData.blocks }),
     },
-    revalidate: RECRUIT_SCHEDULE_REVALIDATE_SECONDS,
+    revalidate: STATIC_PAGE_REVALIDATE_SECONDS,
   };
 };
 
