@@ -7,15 +7,18 @@ import {
   RecruitingPeriod,
   RecruitingRemainder,
 } from '@/components';
-import { CURRENT_GENERATION } from '@/constants';
+import { STATIC_PAGE_REVALIDATE_SECONDS } from '@/constants';
 
 import { useAOS } from '@/hooks';
 import { RecruitScheduleArray } from '@/types/dto';
 import {
   generateRecruitSchedule,
   getRecruitingProgressStatusFromRecruitingPeriod,
+  hasRecruitScheduleDates,
+  RECRUITING_PERIOD_EVENTS,
 } from '@/utils/date';
 import type { RecruitingProgressStatus } from '@/utils/date';
+import { fetchRecruitScheduleArrayForStaticProps } from '@/utils/staticProps';
 import { GetStaticProps } from 'next';
 import { useEffect, useState } from 'react';
 
@@ -27,6 +30,8 @@ const Home = ({ recruitScheduleArray }: HomeProps) => {
   useAOS();
 
   const recruitSchedule = generateRecruitSchedule(recruitScheduleArray);
+  const hasRecruitingPeriod = hasRecruitScheduleDates(recruitSchedule, RECRUITING_PERIOD_EVENTS);
+  const hasAllRecruitScheduleDates = hasRecruitScheduleDates(recruitSchedule);
 
   const [recruitingProgressStatus, setRecruitingProgressStatus] = useState<
     RecruitingProgressStatus | 'NOT_INITIALIZED'
@@ -49,9 +54,13 @@ const Home = ({ recruitScheduleArray }: HomeProps) => {
       {recruitingProgressStatus !== 'PREVIOUS' && (
         <HomeLayout visibility={recruitingProgressStatus !== 'NOT_INITIALIZED'}>
           <WelcomeHero />
-          <RecruitingOpenHero recruitSchedule={recruitSchedule} />
-          <RecruitingPeriod recruitSchedule={recruitSchedule} />
-          <RecruitingProcess recruitSchedule={recruitSchedule} />
+          {hasRecruitingPeriod && (
+            <>
+              <RecruitingOpenHero recruitSchedule={recruitSchedule} />
+              <RecruitingPeriod recruitSchedule={recruitSchedule} />
+            </>
+          )}
+          {hasAllRecruitScheduleDates && <RecruitingProcess recruitSchedule={recruitSchedule} />}
           <RecruitingDetailNavigation />
 
           {/* {isOpenNotRecruitMentModal && (
@@ -66,18 +75,10 @@ const Home = ({ recruitScheduleArray }: HomeProps) => {
 export default Home;
 
 export const getStaticProps: GetStaticProps<HomeProps> = async () => {
-  const recruitScheduleResponse = await fetch(
-    `${process.env.BASE_URL}/api/applications/schedule/${CURRENT_GENERATION}`,
-  );
-
-  if (!recruitScheduleResponse.ok) {
-    return { props: { recruitScheduleArray: [] } };
-  }
-
-  const { data: recruitScheduleArray }: { data: RecruitScheduleArray } =
-    await recruitScheduleResponse.json();
+  const recruitScheduleArray = await fetchRecruitScheduleArrayForStaticProps();
 
   return {
-    props: { recruitScheduleArray },
+    props: { recruitScheduleArray: recruitScheduleArray ?? [] },
+    revalidate: STATIC_PAGE_REVALIDATE_SECONDS,
   };
 };

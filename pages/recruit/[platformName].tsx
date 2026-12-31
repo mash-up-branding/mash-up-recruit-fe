@@ -1,7 +1,14 @@
 import { GetStaticPaths, GetStaticProps, NextPage } from 'next';
 import { ParsedUrlQuery } from 'querystring';
-import { CURRENT_GENERATION, PlatformKey, platformKeys, platformMap, platforms } from '@/constants';
+import {
+  PlatformKey,
+  platformKeys,
+  platformMap,
+  platforms,
+  STATIC_PAGE_REVALIDATE_SECONDS,
+} from '@/constants';
 import parser from '@/utils/editorjs-html';
+import { fetchRecruitScheduleArrayForStaticProps } from '@/utils/staticProps';
 import { unescape, flow } from 'lodash-es';
 import {
   RecruitHeader,
@@ -83,16 +90,14 @@ export const getStaticProps: GetStaticProps<PlatformProps, Params> = async (cont
 
   const removeWrongAmpString = (value: string) => value.replace(/&amp;/g, '&');
 
-  const recruitScheduleResponse = await fetch(
-    `${process.env.BASE_URL}/api/applications/schedule/${CURRENT_GENERATION}`,
-  );
+  const recruitScheduleArray = await fetchRecruitScheduleArrayForStaticProps();
 
-  if (!recruitScheduleResponse.ok) {
-    return { props: { platformName, recruitScheduleArray: [], html: '' } };
+  if (!recruitScheduleArray) {
+    return {
+      props: { platformName, recruitScheduleArray: [], html: '' },
+      revalidate: STATIC_PAGE_REVALIDATE_SECONDS,
+    };
   }
-
-  const { data: recruitScheduleArray }: { data: RecruitScheduleArray } =
-    await recruitScheduleResponse.json();
 
   const { data } = await adminApiService.getRecruitDataFromStorage({
     accessToken: process.env.ADMIN_TOKEN,
@@ -110,6 +115,7 @@ export const getStaticProps: GetStaticProps<PlatformProps, Params> = async (cont
       recruitScheduleArray,
       html,
     },
+    revalidate: STATIC_PAGE_REVALIDATE_SECONDS,
   };
 };
 

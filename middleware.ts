@@ -21,12 +21,16 @@ export async function middleware(request: NextRequest) {
 
   const recruitScheduleResponse = await fetch(
     `${process.env.BASE_URL}/api/applications/schedule/${CURRENT_GENERATION}`,
-  );
+  ).catch(() => null);
 
-  if (!recruitScheduleResponse.ok) {
+  const recruitScheduleBody = recruitScheduleResponse?.ok
+    ? await recruitScheduleResponse.json().catch(() => null)
+    : null;
+
+  if (!recruitScheduleBody) {
     // 404는 해당 기수 일정이 아직 등록되지 않은 상태이므로 페이지를 열어 둔다.
     // 일정이 없을 때의 처리는 각 페이지가 담당한다. (지원 버튼 비활성, /apply는 자체 리다이렉트)
-    if (recruitScheduleResponse.status === 404 || !isBlockedPath) {
+    if (recruitScheduleResponse?.status === 404 || !isBlockedPath) {
       return NextResponse.next();
     }
 
@@ -37,8 +41,7 @@ export async function middleware(request: NextRequest) {
     return NextResponse.redirect(url);
   }
 
-  const { data: recruitSchedules }: { data: RecruitScheduleArray } =
-    await recruitScheduleResponse.json();
+  const recruitSchedules: RecruitScheduleArray = recruitScheduleBody.data ?? [];
 
   const recruitSchedule = generateRecruitSchedule(recruitSchedules);
 

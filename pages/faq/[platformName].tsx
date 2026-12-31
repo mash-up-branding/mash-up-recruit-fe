@@ -16,6 +16,7 @@ import {
   PlatformKey,
   platformKeys,
   platformMap,
+  STATIC_PAGE_REVALIDATE_SECONDS,
   VIEWPORT_SIZE,
 } from '@/constants';
 import transformer from '@/utils/faq/transformer';
@@ -89,6 +90,7 @@ export const getStaticProps: GetStaticProps<PlatformProps, Params> = async (cont
       platformName,
       questions: transformer({ blocks: data.valueMap.editorData.blocks }),
     },
+    revalidate: STATIC_PAGE_REVALIDATE_SECONDS,
   };
 };
 

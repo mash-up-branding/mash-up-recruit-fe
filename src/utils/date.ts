@@ -3,7 +3,7 @@ import utc from 'dayjs/plugin/utc';
 import timezone from 'dayjs/plugin/timezone';
 import { KeyOf } from '@/types';
 import { DAYS } from '@/constants';
-import { RecruitSchedule, RecruitScheduleArray } from '@/types/dto';
+import { RecruitSchedule, RecruitScheduleArray, RecruitScheduleEvent } from '@/types/dto';
 import { objectKeys } from './object';
 
 dayjs.extend(utc);
@@ -24,6 +24,28 @@ export type RecruitingProgressStatus =
 // 해당 날짜가 필요한 분기만 건너뛰고, 판정할 수 없으면 최종적으로 INVALID에 도달한다.
 const getTimeOrNaN = (value: Date | undefined): number =>
   value instanceof Date ? value.getTime() : NaN;
+
+const RECRUIT_SCHEDULE_EVENT_DEFINITION: Record<RecruitScheduleEvent, true> = {
+  RECRUITMENT_STARTED: true,
+  RECRUITMENT_ENDED: true,
+  SCREENING_RESULT_ANNOUNCED: true,
+  INTERVIEW_START: true,
+  INTERVIEW_END: true,
+  INTERVIEW_RESULT_ANNOUNCED: true,
+  AFTER_FIRST_SEMINAR_JOIN: true,
+};
+
+const RECRUIT_SCHEDULE_EVENTS = objectKeys(RECRUIT_SCHEDULE_EVENT_DEFINITION);
+
+export const RECRUITING_PERIOD_EVENTS: RecruitScheduleEvent[] = [
+  'RECRUITMENT_STARTED',
+  'RECRUITMENT_ENDED',
+];
+
+export const hasRecruitScheduleDates = (
+  recruitSchedule: RecruitSchedule,
+  events: RecruitScheduleEvent[] = RECRUIT_SCHEDULE_EVENTS,
+): boolean => events.every((event) => !Number.isNaN(getTimeOrNaN(recruitSchedule[event])));
 
 export const getRecruitingProgressStatusFromRecruitingPeriod = ({
   date,
