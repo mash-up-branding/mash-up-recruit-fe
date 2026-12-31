@@ -16,10 +16,12 @@ import {
   PlatformKey,
   platformKeys,
   platformMap,
+  RECRUIT_SCHEDULE_REVALIDATE_SECONDS,
   VIEWPORT_SIZE,
 } from '@/constants';
 import transformer from '@/utils/faq/transformer';
 import type { FaqQuestion } from '@/utils/faq/transformer';
+import { keepLastPageOnError } from '@/utils/revalidate';
 
 const faqPlatformMap = {
   ...platformMap,
@@ -86,7 +88,7 @@ export const getStaticProps: GetStaticProps<PlatformProps, Params> = async (cont
       accessToken: process.env.ADMIN_TOKEN,
       key: platformName,
     })
-    .catch(() => null);
+    .catch(keepLastPageOnError);
 
   const blocks = faqStorageResponse?.data?.valueMap?.editorData?.blocks;
 
@@ -95,6 +97,7 @@ export const getStaticProps: GetStaticProps<PlatformProps, Params> = async (cont
       platformName,
       questions: blocks ? transformer({ blocks }) : [],
     },
+    revalidate: RECRUIT_SCHEDULE_REVALIDATE_SECONDS,
   };
 };
 

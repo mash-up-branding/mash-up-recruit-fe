@@ -9,6 +9,7 @@ import {
   RECRUIT_SCHEDULE_REVALIDATE_SECONDS,
 } from '@/constants';
 import parser from '@/utils/editorjs-html';
+import { keepLastPageOnError } from '@/utils/revalidate';
 import { unescape, flow } from 'lodash-es';
 import {
   RecruitHeader,
@@ -94,7 +95,12 @@ export const getStaticProps: GetStaticProps<PlatformProps, Params> = async (cont
   // 빌드가 그대로 죽는다. 실제로 그렇게 배포가 실패한 적이 있다.
   const recruitScheduleResponse = await fetch(
     `${process.env.BASE_URL}/api/applications/schedule/${CURRENT_GENERATION}`,
-  ).catch(() => null);
+  ).catch(keepLastPageOnError);
+
+  // 4xx는 해당 기수 일정이 아직 없는 상태이고, 5xx는 일시적인 장애이므로 네트워크 실패와 같게 다룬다.
+  if (recruitScheduleResponse && recruitScheduleResponse.status >= 500) {
+    keepLastPageOnError(new Error(`모집 일정 조회 실패: ${recruitScheduleResponse.status}`));
+  }
 
   // revalidate가 없으면 빌드 시점에 일정 조회가 실패했을 때 그 빈 값이 재배포 전까지 고정된다.
   if (!recruitScheduleResponse || !recruitScheduleResponse.ok) {
@@ -115,7 +121,7 @@ export const getStaticProps: GetStaticProps<PlatformProps, Params> = async (cont
       accessToken: process.env.ADMIN_TOKEN,
       key: platformName,
     })
-    .catch(() => null);
+    .catch(keepLastPageOnError);
 
   const editorData = recruitStorageResponse?.data?.valueMap?.editorData;
 
